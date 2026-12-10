@@ -46,6 +46,15 @@ All notable changes to this project are documented here. The format follows
 - `--select a,b.c` keeps only the listed fields (per item when the result is a
   list), `--table` renders a list as an aligned table, and `--output <file>`
   writes the result to a file instead of stdout.
+- `--csv` renders a list result as CSV: a header row plus one row per item,
+  with RFC 4180-style quoting. It honors `--select` and `--output`, and rejects
+  combinations with `--table`, `--stream`, `--raw-page`, `--json-output` and
+  `--dry-run`.
+- Field-aware `--help` for common Payments, Customers and Catalog methods
+  (including `catalog object`): request fields with dotted paths, required
+  markers, types, enum values and a copyable JSON example, generated from the
+  installed SDK declarations by `bun run generate:metadata`. Other methods keep
+  the generic structural help.
 - `--json-output` now renders errors as a single JSON object on stderr.
 - `square completion bash|zsh|fish` prints a completion script generated from
   the installed SDK.
@@ -74,6 +83,9 @@ All notable changes to this project are documented here. The format follows
   `package.json`.
 - `run()` takes one options object (`{ deps, stdout, stderr }`) instead of four
   positional parameters.
+- Method metadata is generated from the installed SDK declarations by
+  `scripts/generate-metadata.ts` (`bun run generate:metadata`) and committed as
+  `src/method-metadata.ts`.
 - API calls execute by walking straight to the namespace on the authenticated
   client, instead of rebuilding the whole SDK tree a second time.
 - Config file IO uses `fs/promises`, matching the async API it already exposed.

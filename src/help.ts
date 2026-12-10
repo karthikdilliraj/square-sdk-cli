@@ -3,6 +3,7 @@
  */
 
 import type { NamespaceNode } from "./introspect.ts";
+import { type FieldMetadata, getMethodMetadata, type MethodMetadata } from "./method-metadata.ts";
 
 const GLOBAL_FLAGS = `
 Global flags:
@@ -20,6 +21,7 @@ Global flags:
   --retry <n>           Retry failed requests n times (SDK default: 2; 0 disables)
   --select <a,b.c>      Keep only these fields in the output
   --table               Render a list result as an aligned table
+  --csv                 Render a list result as CSV (header row + one row per item)
   --output <file>       Write the result to a file instead of stdout
   --yes                 Skip the confirmation for write calls in production
   --verbose             Print request diagnostics and full error details to stderr
@@ -28,6 +30,9 @@ Global flags:
   --version             Print the CLI and Square SDK versions
   --help                Show this help message
 `.trim();
+
+/** Cap long enum lists so help stays readable; the full list stays in metadata. */
+const MAX_ENUM_VALUES_SHOWN = 12;
 
 /**
  * Render root help: lists all namespaces and the "config" built-in.
@@ -102,28 +107,123 @@ export function renderNamespaceHelp(node: NamespaceNode, path: string = node.nam
   return lines.join("\n");
 }
 
+/** Shared request-body guidance for every method help page. */
+function requestOptionLines(): string[] {
+  return [
+    "Request options:",
+    "  --json '<json>'              Full request body as JSON (@file or - for stdin)",
+    "  --<field.path> <value>       Set a field in the request by dotted path",
+    "                               e.g. --amountMoney.amount 100",
+    "  --<field.path>:str <value>   Same, but keep the value a string (no JSON coercion)",
+    "                               e.g. --address.postalCode:str 94103",
+    "  --<field.path>=<value>       Same, for values that start with -- (e.g. --note=--hi)",
+    "",
+    "Always pass a request object (even if it is empty).",
+    "",
+  ];
+}
+
+interface FieldRow {
+  label: string;
+  depth: number;
+  field: FieldMetadata;
+}
+
+/** Flatten nested objects into dotted paths, e.g. `amountMoney.amount`. */
+function collectRows(fields: FieldMetadata[], prefix = "", depth = 0): FieldRow[] {
+  const rows: FieldRow[] = [];
+  for (const field of fields) {
+    const label = prefix ? `${prefix}.${field.name}` : field.name;
+    rows.push({ label, depth, field });
+    if (field.fields && field.fields.length > 0) {
+      rows.push(...collectRows(field.fields, label, depth + 1));
+    }
+  }
+  return rows;
+}
+
+function typeText(field: FieldMetadata): string {
+  if (!field.enum || field.enum.length === 0) return field.type;
+  const shown = field.enum.slice(0, MAX_ENUM_VALUES_SHOWN);
+  const remainder = field.enum.length - shown.length;
+  const suffix = remainder > 0 ? `, … ${remainder} more` : "";
+  return `${field.type} (one of: ${shown.join(", ")}${suffix})`;
+}
+
+/** Render the metadata-driven request-field table. */
+function renderFieldTable(fields: FieldMetadata[]): string[] {
+  const rows = collectRows(fields);
+  if (rows.length === 0) return [];
+
+  const width = Math.max(...rows.map((row) => row.label.length + row.depth * 2));
+  const lines = ["Request body fields (required fields marked *):"];
+  for (const row of rows) {
+    const marker = row.field.required ? "*" : " ";
+    const rendered = `${"  ".repeat(row.depth)}${row.label}`.padEnd(width);
+    const description = row.field.description ? `  — ${row.field.description}` : "";
+    lines.push(`  ${marker} ${rendered}  ${typeText(row.field)}${description}`);
+  }
+  lines.push("");
+  if (rows.some((row) => row.field.required)) {
+    lines.push("Required fields: pass each with --<field.path> <value> or in --json.");
+    lines.push("");
+  }
+  return lines;
+}
+
+/** Render the copyable `--json` example. */
+function renderExample(namespaceName: string, methodName: string, example: unknown): string[] {
+  const json = JSON.stringify(example, null, 2);
+  if (json === undefined) return [];
+
+  // Keep the pretty JSON inside a single-quoted shell string. Apostrophes in
+  // values are escaped so the printed command stays copyable.
+  const escaped = json.replace(/'/g, "'\\''");
+  const indented = escaped.split("\n").map((line) => `  ${line}`);
+
+  const lines = [
+    "Example:",
+    `  square ${namespaceName} ${methodName} --json '${indented[0]!.trimStart()}`,
+  ];
+  for (let i = 1; i < indented.length; i++) lines.push(indented[i]!);
+  lines[lines.length - 1] += "'";
+  lines.push("");
+  return lines;
+}
+
 /**
- * Render method help: structural usage with --json and --field hints.
+ * Render method help. Methods with generated SDK metadata get a field table,
+ * required markers, types, enums and a copyable JSON example; everything else
+ * keeps the generic structural help.
  */
-export function renderMethodHelp(namespaceName: string, methodName: string): string {
+export function renderMethodHelp(
+  namespaceName: string,
+  methodName: string,
+  metadata: MethodMetadata | undefined = getMethodMetadata(namespaceName, methodName),
+): string {
   const lines: string[] = [];
   lines.push(`Method: ${namespaceName} ${methodName}`);
   lines.push("");
+
+  if (metadata?.description) {
+    lines.push(metadata.description);
+    lines.push("");
+  }
+
   lines.push("Usage:");
   lines.push(`  square ${namespaceName} ${methodName} [options]`);
   lines.push("");
-  lines.push("Request options:");
-  lines.push("  --json '<json>'              Full request body as JSON");
-  lines.push("  --<field.path> <value>       Set a field in the request by dotted path");
-  lines.push(`                               e.g. --amountMoney.amount 100`);
-  lines.push("  --<field.path>:str <value>   Same, but keep the value a string (no JSON coercion)");
-  lines.push(`                               e.g. --address.postalCode:str 94103`);
-  lines.push(
-    "  --<field.path>=<value>       Same, for values that start with -- (e.g. --note=--hi)",
-  );
-  lines.push("");
-  lines.push("Always pass a request object (even if it is empty).");
-  lines.push("");
+
+  if (metadata && metadata.fields.length > 0) {
+    lines.push(...renderFieldTable(metadata.fields));
+  }
+
+  lines.push(...requestOptionLines());
+
+  if (metadata?.example !== undefined) {
+    lines.push(...renderExample(namespaceName, methodName, metadata.example));
+  }
+
   lines.push(GLOBAL_FLAGS);
 
   return lines.join("\n");

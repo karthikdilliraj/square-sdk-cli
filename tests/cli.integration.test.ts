@@ -326,6 +326,73 @@ describe("cli integration - output modes", () => {
       expect(JSON.parse(line).id).toMatch(/^pay/);
     }
   });
+
+  it("--csv prints a header and one escaped row per item", async () => {
+    const output: string[] = [];
+    const exitCode = await run(["payments", "list", "--csv"], {
+      deps,
+      stdout: (msg) => output.push(msg),
+    });
+    expect(exitCode).toBe(0);
+    expect(output).toHaveLength(1);
+
+    const lines = output[0]!.split("\n");
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toBe("id,amount_money");
+    expect(lines[1]).toBe('pay1,"{""amount"":""100"",""currency"":""USD""}"');
+    expect(lines[3]).toMatch(/^pay3,/);
+  });
+
+  it("--csv honors --select for columns and values", async () => {
+    const output: string[] = [];
+    const exitCode = await run(
+      ["payments", "list", "--csv", "--select", "id,amount_money.amount"],
+      { deps, stdout: (msg) => output.push(msg) },
+    );
+    expect(exitCode).toBe(0);
+    expect(output[0]!.split("\n")).toEqual([
+      "id,amount_money.amount",
+      "pay1,100",
+      "pay2,200",
+      "pay3,300",
+    ]);
+  });
+
+  it("--csv writes to --output", async () => {
+    const outPath = path.join(path.dirname(tmpConfigPath), "payments.csv");
+    const output: string[] = [];
+    const exitCode = await run(
+      ["payments", "list", "--csv", "--select", "id", "--output", outPath],
+      { deps, stdout: (msg) => output.push(msg) },
+    );
+    expect(exitCode).toBe(0);
+    expect(output).toEqual([]);
+    expect(fs.readFileSync(outPath, "utf8")).toBe("id\npay1\npay2\npay3\n");
+  });
+
+  it("--csv requires a list result", async () => {
+    const errOut: string[] = [];
+    const exitCode = await run(["locations", "get", "--csv"], {
+      deps,
+      stdout: () => {},
+      stderr: (msg) => errOut.push(msg),
+    });
+    expect(exitCode).toBe(1);
+    expect(errOut.join("\n")).toMatch(/--csv requires a list result/);
+  });
+
+  it("--csv rejects incompatible output modes", async () => {
+    for (const other of ["--stream", "--raw-page", "--table", "--json-output", "--dry-run"]) {
+      const errOut: string[] = [];
+      const exitCode = await run(["payments", "list", "--csv", other], {
+        deps,
+        stdout: () => {},
+        stderr: (msg) => errOut.push(msg),
+      });
+      expect(exitCode).toBe(1);
+      expect(errOut.join("\n")).toContain(`--csv cannot be combined with ${other}`);
+    }
+  });
 });
 
 describe("cli integration - dry run", () => {

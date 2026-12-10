@@ -94,6 +94,17 @@ square payments create --json '{"sourceId":"...","idempotencyKey":"..."}' --amou
 square customers list --sortField DEFAULT --sortOrder ASC --stream
 ```
 
+`--help` on the common Payments, Customers and Catalog methods is field-aware:
+it lists the request fields, marks required ones with `*`, resolves nested
+dotted paths and types, shows enum values, and prints a copyable JSON example.
+Other methods keep the structural help.
+
+```bash
+square payments create --help
+square customers list --help
+square catalog object upsert --help
+```
+
 > Note: some `list` endpoints (e.g. `payments`, `customers`) require explicit
 > sort flags — the Square SDK serializes a missing sort field as an empty string
 > and the API rejects it with `INVALID_ENUM_VALUE ... sort_field`. Pass
@@ -115,7 +126,7 @@ square customers list --sortField DEFAULT --sortOrder ASC --stream
 
 A field whose name matches a global flag (`token`, `env`, `json`, `profile`,
 `stream`, `raw-page`, `dry-run`, `max-items`, `max-pages`, `timeout`, `retry`,
-`select`, `output`, `table`, `yes`, `verbose`, `keychain`, `offline`,
+`select`, `output`, `table`, `csv`, `yes`, `verbose`, `keychain`, `offline`,
 `json-output`, `help`, `version`) can't be set with `--name`; pass it through
 `--json` instead.
 
@@ -123,6 +134,30 @@ A field whose name matches a global flag (`token`, `env`, `json`, `profile`,
 square payments create --json @payment.json --dry-run   # preview, nothing sent
 cat payment.json | square payments create --json -
 ```
+
+### Field-aware help
+
+For the common Payments, Customers and Catalog methods — including
+`catalog object` — help is generated from the installed SDK's type
+declarations:
+
+```bash
+square payments create --help
+```
+
+The output includes:
+
+- request fields as dotted paths (`amountMoney.amount`), with nested object
+  fields expanded one level
+- required fields marked `*`
+- SDK types (`string`, `integer`, `boolean`, `Money`, `CatalogObject`, …)
+- enum values for constrained fields (long lists are capped in help)
+- a copyable `square ... --json '<body>'` example
+
+Other methods keep the generic structural help. Metadata is committed in
+`src/method-metadata.ts`; after upgrading the `square` package, regenerate it
+with `bun run generate:metadata` (contributors only — the published CLI ships
+the generated file).
 
 ### Pagination and cursors
 
@@ -144,6 +179,7 @@ don't apply to it.
 ```bash
 square payments list --select id,amountMoney.amount      # keep only these fields
 square payments list --select id,status --table          # aligned text table
+square payments list --select id,createdAt,status --csv  # CSV with a header row
 square payments list --json-output --output payments.json
 square payments list --stream --output payments.ndjson
 ```
@@ -152,8 +188,19 @@ square payments list --stream --output payments.ndjson
   and it works with `--stream`)
 - `--table` renders a list result as an aligned table; it needs a list and
   can't be combined with `--json-output`, `--stream`, or `--raw-page`
+- `--csv` renders a list result as CSV: a header row followed by one row per
+  item. Columns come from `--select` when given, otherwise from the first
+  item's keys. Values are RFC 4180-quoted when they contain a comma, quote,
+  line break or surrounding whitespace, and embedded quotes are doubled.
+  Objects and arrays are JSON-encoded in their cell. It needs a list and can't
+  be combined with `--json-output`, `--table`, `--stream`, `--raw-page`, or
+  `--dry-run`.
 - `--output <file>` writes the result to a file instead of stdout (NDJSON when
-  streaming)
+  streaming, CSV when `--csv`)
+
+```bash
+square payments list --csv --select id,amountMoney.amount,status --output payments.csv
+```
 
 ### Shell completions
 
@@ -207,6 +254,7 @@ Unknown namespace and method names suggest the closest match
 | `--retry <n>`   | retry failed requests n times (SDK default 2; 0 disables) |
 | `--select <a,b.c>` | keep only these fields in the output       |
 | `--table`       | render a list result as an aligned table    |
+| `--csv`         | render a list result as CSV (header + rows) |
 | `--output <file>` | write the result to a file instead of stdout |
 | `--yes`         | skip the production write confirmation      |
 | `--verbose`     | request diagnostics and full error details on stderr |
@@ -243,8 +291,9 @@ emitted lines remain on stdout and the error goes to stderr.
   `--max-items` or `--max-pages`. (`--limit` is still the API's own page-size
   field.)
 
-> Per-field help is structural only — the SDK's field schemas live in its
-> `.d.ts` types and aren't available at runtime. Use `--json` for full bodies.
+> Field-aware help covers the common Payments, Customers and Catalog methods;
+> other methods show structural help only, since the SDK's field schemas live in
+> its `.d.ts` types and aren't exposed at runtime. Use `--json` for full bodies.
 
 ## Using in CI
 
@@ -272,6 +321,7 @@ bun test              # full suite (incl. SDK contract guard test)
 bun run test:coverage # same, with enforced coverage thresholds
 bun run typecheck     # tsc --noEmit
 bun run lint          # Biome lint + format check (bun run lint:fix to apply)
+bun run generate:metadata  # rebuild field-aware help from the installed SDK
 bun bin/square.ts <namespace> <method>
 ```
 
@@ -325,6 +375,10 @@ A major SDK rewrite that changes any of the above is the _only_ case requiring a
 CLI code change. `tests/contract.test.ts` guards these conventions against the
 installed `square` package — if a future bump breaks the contract, those tests
 go red and point at exactly what to fix.
+
+Field-aware help is generated from the SDK's `.d.ts` declarations and committed
+as `src/method-metadata.ts`. After upgrading the SDK, run
+`bun run generate:metadata` to pick up changed request fields, types or enums.
 
 | Square release type             | CLI action                      |
 | ------------------------------- | ------------------------------- |

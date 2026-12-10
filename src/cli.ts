@@ -18,6 +18,7 @@ import {
   setProfile,
   useProfile,
 } from "./config.ts";
+import { toCsv } from "./csv.ts";
 import { formatDoctorReport, runDoctor } from "./doctor.ts";
 import { execute } from "./execute.ts";
 import { renderMethodHelp, renderNamespaceHelp, renderRootHelp } from "./help.ts";
@@ -262,6 +263,21 @@ export async function run(argv: string[], options: RunOptions = {}): Promise<num
     if (flags.table && jsonOutput) {
       throw new Error("--table cannot be combined with --json-output");
     }
+    if (flags.csv && flags.stream) {
+      throw new Error("--csv cannot be combined with --stream");
+    }
+    if (flags.csv && flags.rawPage) {
+      throw new Error("--csv cannot be combined with --raw-page");
+    }
+    if (flags.csv && flags.table) {
+      throw new Error("--csv cannot be combined with --table");
+    }
+    if (flags.csv && jsonOutput) {
+      throw new Error("--csv cannot be combined with --json-output");
+    }
+    if (flags.csv && flags.dryRun) {
+      throw new Error("--csv cannot be combined with --dry-run");
+    }
     if (flags.output !== undefined && typeof flags.output !== "string") {
       throw new Error("--output requires a file path");
     }
@@ -345,7 +361,13 @@ export async function run(argv: string[], options: RunOptions = {}): Promise<num
     } else {
       let value = await (result as Promise<unknown>);
       if (selectPaths) value = selectFields(value, selectPaths);
-      if (flags.table === true) {
+      if (flags.csv === true) {
+        if (!Array.isArray(value)) {
+          throw new Error("--csv requires a list result");
+        }
+        const csv = toCsv(value, selectPaths);
+        if (csv) emit(csv);
+      } else if (flags.table === true) {
         if (!Array.isArray(value)) {
           throw new Error("--table requires a list result");
         }

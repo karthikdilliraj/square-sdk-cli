@@ -35,6 +35,7 @@
   },
   "scripts": {
     "build": "bun scripts/build.ts",
+    "generate:metadata": "bun scripts/generate-metadata.ts",
     "test": "bun test",
     "test:coverage": "bun scripts/coverage.ts",
     "typecheck": "tsc --noEmit",

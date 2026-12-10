@@ -22,6 +22,7 @@ describe("completion - bash", () => {
     expect(script).toContain('"terminal actions")');
     expect(script).toContain("create");
     expect(script).toContain("--json-output");
+    expect(script).toContain("--csv");
   });
 
   it("offers built-in commands at the root", () => {

@@ -23,6 +23,7 @@ const GLOBAL_FLAGS = [
   "--retry",
   "--select",
   "--table",
+  "--csv",
   "--output",
   "--yes",
   "--verbose",

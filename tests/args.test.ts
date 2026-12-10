@@ -57,6 +57,12 @@ describe("parseArgs - reserved global flags", () => {
     const result = parseArgs(["payments", "list", "--stream"]);
     expect(result.flags.stream).toBe(true);
   });
+
+  it("--csv bare flag becomes true", () => {
+    const result = parseArgs(["payments", "list", "--csv"]);
+    expect(result.flags.csv).toBe(true);
+    expect(result.fields).toEqual([]);
+  });
 });
 
 describe("parseArgs - field flags", () => {

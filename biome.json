@@ -36,6 +36,12 @@
   },
   "overrides": [
     {
+      "includes": ["src/method-metadata.ts"],
+      "formatter": {
+        "enabled": false
+      }
+    },
+    {
       "includes": ["tests/**/*.ts"],
       "linter": {
         "rules": {

@@ -205,7 +205,7 @@ function prettyJson(value: unknown): string[] {
 }
 
 /** Read a dotted path out of an object. */
-function getPath(value: unknown, path: string): unknown {
+export function getPath(value: unknown, path: string): unknown {
   let current: unknown = value;
   for (const segment of path.split(".")) {
     if (current === null || typeof current !== "object") return undefined;

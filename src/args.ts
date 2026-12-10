@@ -22,6 +22,7 @@ export interface ParsedFlags {
   keychain?: true;
   offline?: true;
   table?: true;
+  csv?: true;
   help?: true;
   version?: true;
 }
@@ -62,6 +63,7 @@ const BOOL_FLAGS: Record<string, keyof ParsedFlags> = {
   keychain: "keychain",
   offline: "offline",
   table: "table",
+  csv: "csv",
   help: "help",
   version: "version",
 };
